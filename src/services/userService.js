@@ -1,20 +1,49 @@
+// services/userService.js
 import { SECRET } from "../../config.js";
 import User from "../models/userModel.js"
 import { findUserByIdAndCheck } from "../utils/userHelpers.js";
+import { sendVerificationEmail } from "../services/emailService.js";
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
+import crypto from 'crypto'
+
+// Generar token de verificación
+const generateVerificationToken = () => {
+    return crypto.randomBytes(32).toString('hex');
+}
 
 export const createUserService = async (userData) => {
     const userExists = await User.findOne({ email: userData.email });
     if (userExists) {
-        const error =new Error("User with this email already exists")
+        const error = new Error("User with this email already exists")
         error.status = 400;
         throw error
     }
-    const newUser = new User(userData);
+
+    // Generar token de verificación
+    const verificationToken = generateVerificationToken();
+    const verificationTokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 horas
+
+    const newUser = new User({
+        ...userData,
+        isVerified: false,
+        verificationToken,
+        verificationTokenExpires
+    });
+
     await newUser.save()
 
-    return { message: "User created" }
+    // Enviar email de verificación
+    const emailSent = await sendVerificationEmail(userData.email, verificationToken);
+    
+    if (!emailSent) {
+        console.warn('⚠️ Usuario creado pero email no enviado:', userData.email);
+    }
+
+    return { 
+        message: "User created. Please check your email to verify your account.",
+        emailSent 
+    }
 }
 
 export const getUsersService = async () => {
@@ -48,12 +77,34 @@ export const updateUserService = async (userId, updateData) => {
     return updatedUser;
 }
 
+// Servicio para verificar email
+export const verifyEmailService = async (verificationToken) => {
+    const user = await User.findOne({ 
+        verificationToken,
+        verificationTokenExpires: { $gt: new Date() }
+    });
+
+    if (!user) {
+        const error = new Error("Invalid or expired verification token")
+        error.statusCode = 400
+        throw error
+    }
+
+    user.isVerified = true;
+    user.verificationToken = null;
+    user.verificationTokenExpires = null;
+    await user.save();
+
+    return { message: "Email verified successfully" }
+}
+
 export const validateUserService = async (email, password) => {
     if (!(email && password)) {
         const error = new Error("There's a missing field");
         error.statusCode = 400;
         throw error;
     }
+    
     const userFound = await User.findOne({ email })
 
     if (!userFound) {
@@ -61,6 +112,14 @@ export const validateUserService = async (email, password) => {
         error.statusCode = 400;
         throw error;
     }
+
+    // VERIFICAR SI EL EMAIL ESTÁ CONFIRMADO
+    if (!userFound.isVerified) {
+        const error = new Error("Please verify your email before logging in")
+        error.statusCode = 401;
+        throw error;
+    }
+
     const isPasswordValid = bcrypt.compareSync(password, userFound.password);
     if (!isPasswordValid) {
         const error = new Error("User or password are incorrect")

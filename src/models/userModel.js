@@ -1,3 +1,4 @@
+// models/userModel.js
 import mongoose from 'mongoose'
 import { isGoodPassword } from '../utils/validators.js'
 import bcrypt from 'bcrypt'
@@ -55,6 +56,22 @@ const userSchema = new mongoose.Schema({
         type: String,
         enum: ["user", "admin"], 
         default: "user" 
+    },
+
+    // NUEVOS CAMPOS PARA VERIFICACIÓN
+    isVerified: {
+        type: Boolean,
+        default: false
+    },
+    
+    verificationToken: {
+        type: String,
+        default: null
+    },
+    
+    verificationTokenExpires: {
+        type: Date,
+        default: null
     }
 
 }, {

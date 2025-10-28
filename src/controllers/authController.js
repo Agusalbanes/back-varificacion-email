@@ -1,73 +1,26 @@
-import userModel from "../models/userModel.js"
-import bcrypt from "bcrypt"
-import { generateToken } from "../utils/generateToken.js"
+import { validateUserService } from "../services/userService.js"
 
-export async function register(req, res) {
+// Controller para login (antes estaba en userController)
+export const login = async (req, res) => {
     try {
-        const { name, lastName, email, age, password } = req.body
-
-        if (!name || !lastName || !email || !age || !password) {
-            return res.status(400).json({ message: "Faltan campos obligatorios" })
-        }
-
-        const userExists = await userModel.findOne({ email })
-        if (userExists) {
-            return res.status(400).json({ message: "El usuario ya existe" })
-        }
-
-        const newUser = new userModel({ name, lastName, email, age, password })
-        await newUser.save()
-
-        const token = generateToken(newUser)
-
-        res.status(201).json({
-            message: "Usuario registrado correctamente",
-            user: {
-                id: newUser._id,
-                name: newUser.name,
-                lastName: newUser.lastName,
-                email: newUser.email,
-            },
-            token,
-        })
+        const { email, password } = req.body;
+        const result = await validateUserService(email, password);
+        res.status(200).json(result);
     } catch (error) {
-        console.error(error)
-        res.status(500).json({ message: "Error al registrar usuario" })
+        res.status(error.statusCode || 500).json({
+            message: error.message
+        });
     }
 }
 
-export async function login(req, res) {
+// Controller para register (nuevo)
+export const register = async (req, res) => {
     try {
-        const { email, password } = req.body
-
-        if (!email || !password) {
-            return res.status(400).json({ message: "Faltan datos" })
-        }
-
-        const user = await userModel.findOne({ email })
-        if (!user) {
-            return res.status(404).json({ message: "Usuario no encontrado" })
-        }
-
-        const isMatch = await bcrypt.compare(password, user.password)
-        if (!isMatch) {
-            return res.status(401).json({ message: "Contraseña incorrecta" })
-        }
-
-        const token = generateToken(user)
-
-        res.status(200).json({
-            message: "Login exitoso",
-            user: {
-                id: user._id,
-                name: user.name,
-                lastName: user.lastName,
-                email: user.email,
-            },
-            token,
-        })
+        const response = await createUserService(req.body);
+        res.status(201).json(response);
     } catch (error) {
-        console.error(error)
-        res.status(500).json({ message: "Error al iniciar sesión" })
+        res.status(error.status || 500).json({
+            message: error.message
+        });
     }
 }
